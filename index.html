@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>📲 Clipboard Sync (with Paste & Copy)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { font-family: sans-serif; padding: 20px; text-align: center; }
+    input, textarea { width: 90%; font-size: 16px; margin: 10px 0; padding: 10px; }
+    textarea { height: 150px; }
+    button { padding: 10px 15px; font-size: 16px; margin: 5px; }
+    p { font-weight: bold; }
+  </style>
+
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+  <h2>📲 Clipboard Sync</h2>
+
+  <input id="sessionId" placeholder="Enter Session ID" />
+  <button onclick="connect()">🔗 Connect</button>
+  <br>
+
+  <button onclick="pasteFromClipboard()">📥 Paste & Send</button>
+  <button onclick="copyToClipboard()">📋 Copy</button>
+
+  <textarea id="textData" placeholder="Paste or type here..." disabled></textarea>
+  <p id="status">⏳ Not connected...</p>
+
+  <script>
+    // 🔴 ADD YOUR FIREBASE CONFIG HERE
+    // const firebaseConfig = { ... };
+   const firebaseConfig = {
+  apiKey: "AIzaSyCTLn4g2_i5xJ8kcheWF9HdBL6e2uBxdsE",
+  databaseURL:'https://copypaste-7012d-default-rtdb.firebaseio.com',
+  authDomain: "copypaste-7012d.firebaseapp.com",
+  projectId: "copypaste-7012d",
+  storageBucket: "copypaste-7012d.firebasestorage.app",
+  messagingSenderId: "222988500391",
+  appId: "1:222988500391:web:5e7b4a849d070c6dae8a82"
+};
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let ref = null;
+    let lastSent = "", lastReceived = "";
+
+    function connect() {
+      const sessionId = document.getElementById("sessionId").value.trim();
+      const textarea = document.getElementById("textData");
+      const status = document.getElementById("status");
+
+      if (!sessionId) return alert("Please enter a session ID");
+
+      ref = db.ref("clipboard/" + sessionId);
+      textarea.disabled = false;
+      status.innerText = "✅ Connected to session: " + sessionId;
+
+      ref.on('value', snapshot => {
+        const data = snapshot.val();
+        if (data && data.text !== textarea.value && data.text !== lastSent) {
+          textarea.value = data.text;
+          lastReceived = data.text;
+          navigator.clipboard.writeText(data.text).catch(console.warn);
+          status.innerText = "📥 Synced & copied";
+        }
+      });
+
+      textarea.addEventListener("input", () => {
+        const text = textarea.value;
+        if (text !== lastReceived) {
+          lastSent = text;
+          ref.set({ text })
+            .then(() => status.innerText = "✅ Sent")
+            .catch(err => alert("Send error: " + err.message));
+        }
+      });
+    }
+
+    function pasteFromClipboard() {
+      const textarea = document.getElementById("textData");
+      const status = document.getElementById("status");
+
+      navigator.clipboard.readText()
+        .then(text => {
+          if (!text) return alert("Clipboard is empty!");
+          textarea.value = text;
+          lastSent = text;
+          ref.set({ text })
+            .then(() => status.innerText = "📤 Pasted & sent");
+        })
+        .catch(() => alert("❌ Clipboard access denied"));
+    }
+
+    function copyToClipboard() {
+      const textarea = document.getElementById("textData");
+      const status = document.getElementById("status");
+
+      if (!textarea.value) return alert("Nothing to copy!");
+
+      navigator.clipboard.writeText(textarea.value)
+        .then(() => status.innerText = "📋 Copied to clipboard")
+        .catch(() => alert("❌ Copy failed"));
+    }
+  </script>
+
+</body>
+</html>
