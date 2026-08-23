@@ -243,8 +243,9 @@ function buildChannels(){
         <input id="field-${ch.key}" placeholder="Nothing here yet..." disabled />
       </div>
       <div class="channel-actions">
-        <button class="big-btn paste" onclick="pasteInto('${ch.key}')"><span class="emoji">📥</span>Paste</button>
+        
         <button class="big-btn copy" onclick="copyFrom('${ch.key}')"><span class="emoji">📋</span>Copy</button>
+        <button class="big-btn paste" onclick="pasteInto('${ch.key}')"><span class="emoji">📥</span>Paste</button>
       </div>
     `;
     container.appendChild(wrap);
