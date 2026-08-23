@@ -375,7 +375,10 @@ function copyShareLink(){
 buildChannels();
 const params = new URLSearchParams(window.location.search);
 const remembered = params.get('session') || localStorage.getItem('relay-last-session');
-if (remembered) el('sessionId').value = remembered;
+if (remembered) {
+  el('sessionId').value = remembered;
+  connect();
+}
 </script>
 </body>
 </html>
