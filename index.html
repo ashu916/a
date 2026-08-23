@@ -1,109 +1,431 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>📲 Clipboard Sync (with Paste & Copy)</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    body { font-family: sans-serif; padding: 20px; text-align: center; }
-    input, textarea { width: 90%; font-size: 16px; margin: 10px 0; padding: 10px; }
-    textarea { height: 150px; }
-    button { padding: 10px 15px; font-size: 16px; margin: 5px; }
-    p { font-weight: bold; }
-  </style>
+<meta charset="UTF-8">
+<title>Relay — Clipboard Sync</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --bg: #0b0f10;
+    --panel: #11171a;
+    --panel-raised: #161d20;
+    --line: #232c30;
+    --text: #e8ede9;
+    --muted: #7c8b87;
+    --signal: #ff8a3d;   /* amber relay light */
+    --signal-dim: #6b3f1e;
+    --ok: #4dd88c;
+    --bad: #ff5c5c;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(255,138,61,0.07), transparent 60%),
+      radial-gradient(700px 500px at 100% 0%, rgba(77,216,140,0.05), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    min-height:100vh;
+    padding: 28px 16px 60px;
+  }
+  .wrap{max-width:640px;margin:0 auto;}
 
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+  /* header */
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;}
+  .brand{display:flex;align-items:center;gap:10px;}
+  .dot-mark{
+    width:11px;height:11px;border-radius:50%;
+    background:var(--signal-dim);
+    box-shadow:0 0 0 3px rgba(255,138,61,0.08);
+    transition:background .3s, box-shadow .3s;
+  }
+  .dot-mark.live{background:var(--signal);box-shadow:0 0 12px 2px rgba(255,138,61,0.55), 0 0 0 3px rgba(255,138,61,0.12);}
+  .dot-mark.err{background:var(--bad);box-shadow:0 0 12px 2px rgba(255,92,92,0.5);}
+  h1{font-size:19px;letter-spacing:0.2px;margin:0;font-weight:800;}
+  h1 span{color:var(--muted);font-weight:500;}
+  .freq{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:0.5px;text-transform:uppercase;}
+
+  /* session card */
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:18px;
+    margin-bottom:16px;
+  }
+  .session-row{display:flex;gap:8px;}
+  .session-row input{
+    flex:1;
+    font-family:var(--mono);
+    letter-spacing:1px;
+    text-transform:uppercase;
+  }
+  input, textarea{
+    width:100%;
+    background:var(--panel-raised);
+    border:1px solid var(--line);
+    color:var(--text);
+    border-radius:9px;
+    padding:11px 12px;
+    font-size:15px;
+    font-family:var(--sans);
+    outline:none;
+    transition:border-color .15s;
+  }
+  input:focus, textarea:focus{border-color:var(--signal);}
+  input::placeholder, textarea::placeholder{color:var(--muted);}
+  textarea{resize:vertical;min-height:44px;line-height:1.5;font-family:var(--mono);font-size:14px;}
+
+  button{
+    font-family:var(--sans);
+    font-weight:600;
+    font-size:13.5px;
+    border-radius:9px;
+    border:1px solid var(--line);
+    background:var(--panel-raised);
+    color:var(--text);
+    padding:11px 14px;
+    cursor:pointer;
+    transition:transform .08s, border-color .15s, background .15s;
+    white-space:nowrap;
+  }
+  button:hover{border-color:#3a4448;}
+  button:active{transform:scale(0.97);}
+  button.primary{
+    background:var(--signal);
+    color:#1a0f06;
+    border-color:var(--signal);
+  }
+  button.primary:hover{background:#ff9a56;}
+  button.ghost{background:transparent;}
+  button:disabled{opacity:0.35;cursor:not-allowed;}
+  button.icon{padding:11px 12px;}
+
+  .status-line{
+    display:flex;align-items:center;gap:8px;
+    margin-top:12px;font-family:var(--mono);font-size:12px;color:var(--muted);
+  }
+  .status-line b{color:var(--text);font-weight:600;}
+
+  /* channels */
+  .channel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:16px;
+    margin-bottom:14px;
+  }
+  .channel.disabled{opacity:0.45;}
+  .channel-head{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:10px;
+  }
+  .channel-label{
+    display:flex;align-items:center;gap:8px;
+    font-family:var(--mono);font-size:11px;text-transform:uppercase;
+    letter-spacing:1.2px;color:var(--muted);
+  }
+  .channel-label .idx{
+    color:var(--signal);
+    border:1px solid var(--signal-dim);
+    border-radius:4px;
+    padding:1px 6px;
+    font-size:10.5px;
+  }
+  .channel-tag{font-size:11px;color:var(--muted);font-family:var(--mono);}
+  .channel-tag.live{color:var(--ok);}
+  .btn-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .btn-row button{flex:1;min-width:90px;}
+
+  /* history */
+  .history-item{
+    display:flex;justify-content:space-between;gap:10px;
+    padding:9px 0;border-bottom:1px solid var(--line);
+    font-family:var(--mono);font-size:12.5px;color:var(--muted);
+  }
+  .history-item:last-child{border-bottom:none;}
+  .history-item span.txt{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:75%;}
+  .history-item span.time{flex-shrink:0;}
+  .empty-hist{color:var(--muted);font-size:12.5px;font-family:var(--mono);padding:6px 0;}
+
+  footer{text-align:center;margin-top:26px;color:var(--muted);font-size:11.5px;font-family:var(--mono);}
+  footer code{color:var(--text);}
+
+  @media (max-width:420px){
+    .btn-row button{min-width:80px;font-size:12.5px;padding:10px;}
+  }
+</style>
 </head>
 <body>
+<div class="wrap">
 
-  <h2>📲 Clipboard Sync</h2>
+  <header>
+    <div class="brand">
+      <div class="dot-mark" id="statusDot"></div>
+      <div>
+        <h1>RELAY <span>/ clipboard sync</span></h1>
+      </div>
+    </div>
+    <div class="freq" id="freqLabel">NOT TUNED</div>
+  </header>
 
-  <input id="sessionId" placeholder="Enter Session ID" />
-  <button onclick="connect()">🔗 Connect</button>
-  <br>
+  <div class="card">
+    <div class="session-row">
+      <input id="sessionId" placeholder="SESSION-ID" maxlength="24" />
+      <button class="icon ghost" onclick="randomSession()" title="Generate ID">🎲</button>
+      <button class="primary" id="connectBtn" onclick="toggleConnect()">Connect</button>
+    </div>
+    <div class="status-line">
+      <span id="statusText">Enter or generate a session ID, then connect on both devices.</span>
+    </div>
+    <div class="btn-row" id="shareRow" style="display:none;">
+      <button onclick="copyShareLink()">🔗 Copy share link</button>
+      <button onclick="disconnect()">⏻ Disconnect</button>
+    </div>
+  </div>
 
-  <button onclick="pasteFromClipboard()">📥 Paste & Send</button>
-  <button onclick="copyToClipboard()">📋 Copy</button>
+  <div id="channels"></div>
 
-  <textarea id="textData" placeholder="Paste or type here..." disabled></textarea>
-  <p id="status">⏳ Not connected...</p>
+  <div class="card">
+    <div class="channel-label" style="margin-bottom:8px;">RECENT ACTIVITY</div>
+    <div id="historyList"><div class="empty-hist">Nothing synced yet.</div></div>
+  </div>
 
-  <script>
-    // 🔴 ADD YOUR FIREBASE CONFIG HERE
-    // const firebaseConfig = { ... };
-   const firebaseConfig = {
+  <footer>tuned via Firebase Realtime DB · session data is only as private as your Session ID</footer>
+</div>
+
+<script>
+const firebaseConfig = {
   apiKey: "AIzaSyCTLn4g2_i5xJ8kcheWF9HdBL6e2uBxdsE",
-  databaseURL:'https://copypaste-7012d-default-rtdb.firebaseio.com',
+  databaseURL: 'https://copypaste-7012d-default-rtdb.firebaseio.com',
   authDomain: "copypaste-7012d.firebaseapp.com",
   projectId: "copypaste-7012d",
   storageBucket: "copypaste-7012d.firebasestorage.app",
   messagingSenderId: "222988500391",
   appId: "1:222988500391:web:5e7b4a849d070c6dae8a82"
 };
-    firebase.initializeApp(firebaseConfig);
-    const db = firebase.database();
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
 
-    let ref = null;
-    let lastSent = "", lastReceived = "";
+const CHANNELS = [
+  { key: "main",  label: "Main clipboard", tag: "large text", type: "textarea", autoCopy: true },
+  { key: "link",  label: "Quick link",     tag: "url",        type: "input",    autoCopy: true },
+  { key: "note",  label: "Quick note",     tag: "short text", type: "input",    autoCopy: false }
+];
 
-    function connect() {
-      const sessionId = document.getElementById("sessionId").value.trim();
-      const textarea = document.getElementById("textData");
-      const status = document.getElementById("status");
+let sessionRef = null;
+let sessionId = null;
+let connected = false;
+let lastSentByChannel = {};
+let debounceTimers = {};
+let history = [];
 
-      if (!sessionId) return alert("Please enter a session ID");
+const el = id => document.getElementById(id);
 
-      ref = db.ref("clipboard/" + sessionId);
-      textarea.disabled = false;
-      status.innerText = "✅ Connected to session: " + sessionId;
+function buildChannels(){
+  const container = el('channels');
+  container.innerHTML = "";
+  CHANNELS.forEach((ch, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'channel disabled';
+    wrap.id = 'ch-' + ch.key;
 
-      ref.on('value', snapshot => {
-        const data = snapshot.val();
-        if (data && data.text !== textarea.value && data.text !== lastSent) {
-          textarea.value = data.text;
-          lastReceived = data.text;
-          navigator.clipboard.writeText(data.text).catch(console.warn);
-          status.innerText = "📥 Synced & copied";
-        }
-      });
+    const field = ch.type === 'textarea'
+      ? `<textarea id="field-${ch.key}" placeholder="Nothing here yet..." disabled></textarea>`
+      : `<input id="field-${ch.key}" placeholder="Nothing here yet..." disabled />`;
 
-      textarea.addEventListener("input", () => {
-        const text = textarea.value;
-        if (text !== lastReceived) {
-          lastSent = text;
-          ref.set({ text })
-            .then(() => status.innerText = "✅ Sent")
-            .catch(err => alert("Send error: " + err.message));
-        }
-      });
-    }
+    wrap.innerHTML = `
+      <div class="channel-head">
+        <div class="channel-label"><span class="idx">${String(i+1).padStart(2,'0')}</span>${ch.label}</div>
+        <div class="channel-tag" id="tag-${ch.key}">${ch.tag}</div>
+      </div>
+      ${field}
+      <div class="btn-row">
+        <button onclick="pasteInto('${ch.key}')">📥 Paste &amp; send</button>
+        <button onclick="copyFrom('${ch.key}')">📋 Copy</button>
+        <button class="ghost" onclick="clearChannel('${ch.key}')">🗑 Clear</button>
+      </div>
+    `;
+    container.appendChild(wrap);
 
-    function pasteFromClipboard() {
-      const textarea = document.getElementById("textData");
-      const status = document.getElementById("status");
+    const fieldEl = () => document.getElementById('field-' + ch.key);
+    let handler;
+    wrap.addEventListener('input', (e) => {
+      if (e.target.id !== 'field-' + ch.key || !connected) return;
+      const text = e.target.value;
+      clearTimeout(debounceTimers[ch.key]);
+      debounceTimers[ch.key] = setTimeout(() => sendChannel(ch.key, text), 250);
+    });
+  });
+}
 
-      navigator.clipboard.readText()
-        .then(text => {
-          if (!text) return alert("Clipboard is empty!");
-          textarea.value = text;
-          lastSent = text;
-          ref.set({ text })
-            .then(() => status.innerText = "📤 Pasted & sent");
-        })
-        .catch(() => alert("❌ Clipboard access denied"));
-    }
+function setStatus(text){ el('statusText').innerHTML = text; }
 
-    function copyToClipboard() {
-      const textarea = document.getElementById("textData");
-      const status = document.getElementById("status");
+function setDot(state){
+  const dot = el('statusDot');
+  dot.classList.remove('live','err');
+  if (state === 'live') dot.classList.add('live');
+  if (state === 'err') dot.classList.add('err');
+}
 
-      if (!textarea.value) return alert("Nothing to copy!");
+function randomSession(){
+  const words = ['ORBIT','NOVA','ECHO','PIVOT','CIPHER','QUARTZ','RELAY','ZEPHYR','TIDE','GLYPH'];
+  const w = words[Math.floor(Math.random()*words.length)];
+  const n = Math.floor(100 + Math.random()*900);
+  el('sessionId').value = `${w}-${n}`;
+}
 
-      navigator.clipboard.writeText(textarea.value)
-        .then(() => status.innerText = "📋 Copied to clipboard")
-        .catch(() => alert("❌ Copy failed"));
-    }
-  </script>
+function toggleConnect(){
+  if (connected) { disconnect(); return; }
+  connect();
+}
 
+function connect(){
+  const id = el('sessionId').value.trim().toUpperCase();
+  if (!id) { setStatus('⚠️ Enter a session ID first.'); return; }
+
+  sessionId = id;
+  sessionRef = db.ref('clipboard/' + id);
+  connected = true;
+
+  CHANNELS.forEach(ch => {
+    const f = document.getElementById('field-' + ch.key);
+    f.disabled = false;
+    document.getElementById('ch-' + ch.key).classList.remove('disabled');
+
+    sessionRef.child(ch.key).on('value', snapshot => {
+      const data = snapshot.val();
+      if (!data) return;
+      if (data.text === f.value) return;
+      if (data.text === lastSentByChannel[ch.key]) return;
+
+      f.value = data.text;
+      flashTag(ch.key, 'received');
+      pushHistory(ch.label, data.text);
+
+      if (ch.autoCopy) {
+        navigator.clipboard.writeText(data.text).catch(()=>{});
+      }
+    });
+  });
+
+  el('connectBtn').textContent = 'Connected ✓';
+  el('connectBtn').classList.remove('primary');
+  el('shareRow').style.display = 'flex';
+  el('freqLabel').textContent = 'TUNED · ' + id;
+  setDot('live');
+  setStatus(`Connected to <b>${id}</b>. Open the same ID on your other device.`);
+  localStorage.setItem('relay-last-session', id);
+
+  const url = new URL(window.location);
+  url.searchParams.set('session', id);
+  window.history.replaceState({}, '', url);
+}
+
+function disconnect(){
+  if (sessionRef) CHANNELS.forEach(ch => sessionRef.child(ch.key).off());
+  connected = false;
+  sessionRef = null;
+
+  CHANNELS.forEach(ch => {
+    const f = document.getElementById('field-' + ch.key);
+    f.disabled = true;
+    document.getElementById('ch-' + ch.key).classList.add('disabled');
+  });
+
+  el('connectBtn').textContent = 'Connect';
+  el('connectBtn').classList.add('primary');
+  el('shareRow').style.display = 'none';
+  el('freqLabel').textContent = 'NOT TUNED';
+  setDot('off');
+  setStatus('Disconnected. Enter or generate a session ID, then connect.');
+}
+
+function sendChannel(key, text){
+  if (!sessionRef) return;
+  lastSentByChannel[key] = text;
+  sessionRef.child(key).set({ text, ts: Date.now() })
+    .then(() => flashTag(key, 'sent'))
+    .catch(err => { setDot('err'); setStatus('⚠️ Send failed: ' + err.message); });
+}
+
+function flashTag(key, state){
+  const tag = document.getElementById('tag-' + key);
+  const ch = CHANNELS.find(c => c.key === key);
+  tag.textContent = state === 'sent' ? '↑ sent' : '↓ received';
+  tag.classList.add('live');
+  setTimeout(() => { tag.textContent = ch.tag; tag.classList.remove('live'); }, 1800);
+}
+
+function pasteInto(key){
+  if (!connected) return;
+  navigator.clipboard.readText()
+    .then(text => {
+      if (!text) { setStatus('⚠️ Clipboard is empty.'); return; }
+      const f = document.getElementById('field-' + key);
+      f.value = text;
+      sendChannel(key, text);
+    })
+    .catch(() => setStatus('⚠️ Clipboard access denied by browser.'));
+}
+
+function copyFrom(key){
+  const f = document.getElementById('field-' + key);
+  if (!f.value) { setStatus('⚠️ Nothing to copy in this channel.'); return; }
+  navigator.clipboard.writeText(f.value)
+    .then(() => { flashTag(key, 'sent'); setStatus('📋 Copied to your clipboard.'); })
+    .catch(() => setStatus('⚠️ Copy failed.'));
+}
+
+function clearChannel(key){
+  const f = document.getElementById('field-' + key);
+  f.value = '';
+  if (connected) sendChannel(key, '');
+}
+
+function pushHistory(label, text){
+  const clean = (text || '').replace(/\s+/g,' ').trim();
+  if (!clean) return;
+  history.unshift({ label, text: clean, time: new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) });
+  history = history.slice(0, 6);
+  renderHistory();
+}
+
+function renderHistory(){
+  const list = el('historyList');
+  if (!history.length){ list.innerHTML = '<div class="empty-hist">Nothing synced yet.</div>'; return; }
+  list.innerHTML = history.map(h => `
+    <div class="history-item">
+      <span class="txt">${h.label}: ${escapeHtml(h.text)}</span>
+      <span class="time">${h.time}</span>
+    </div>
+  `).join('');
+}
+
+function escapeHtml(s){
+  return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function copyShareLink(){
+  const url = new URL(window.location);
+  url.searchParams.set('session', sessionId);
+  navigator.clipboard.writeText(url.toString())
+    .then(() => setStatus('🔗 Share link copied — open it on your other device.'))
+    .catch(() => setStatus('⚠️ Could not copy link.'));
+}
+
+// init
+buildChannels();
+const params = new URLSearchParams(window.location.search);
+const remembered = params.get('session') || localStorage.getItem('relay-last-session');
+if (remembered) el('sessionId').value = remembered;
+</script>
 </body>
 </html>
